@@ -1,0 +1,134 @@
+MATERIALS AND METHODS
+
+Version A. Detailed Methods for PhD Thesis
+
+2.1 Study design and sample metadata
+An 11-strain synthetic consortium was analyzed under two conditions, M9 and M9 + lignin, with four biological replicates per condition (n = 8 LC-MS runs total). Sample metadata recorded peptide concentration (40 ng/uL) and injection volume (5 uL) for all injections.
+
+2.2 Protein extraction, precipitation, digestion, and peptide cleanup
+Protein preparation followed the laboratory in-solution proteomics workflow (internal SOP), including cell disruption/extraction, chloroform-methanol precipitation, reduction, alkylation, tryptic digestion, acidification, and C18 StageTip cleanup prior to LC-MS/MS. Chloroform-methanol precipitation was based on the classical workflow for detergent-compatible protein recovery [1]. Enzymatic digestion was performed with trypsin only (single-enzyme digestion).
+
+2.3 nanoLC-diaPASEF data acquisition
+Data were acquired on a Bruker timsTOF HT platform using diaPASEF [2,3]. The run files recorded LC method 55min_standard_trap_25cm75umPepSep_1mm_4xWash.m and MS method dia-PASEF_240811_BQG0043_HeLa_10ramps_1.35-0.70IM_1400V.m.
+
+LC settings were: 55 min total runtime, 0.3 uL/min flow, and gradient points at 0 s (3% B), 2100 s (25% B), 2400 s (32% B), 2700 s (95% B), and 3300 s (95% B). Column oven temperature was 50 C. The trap column descriptor in the run method was Thermo Trap Cartridge 5 mm, and the analytical column descriptor was PepSep Twenty-five Series (75 um, 1.5 um).
+
+MS settings from raw metadata were: m/z range 100-1700 and ion mobility range (1/K0) 0.70-1.35. Each cycle contained one MS1 frame followed by 10 DIA frames. Frame-level accumulation time and ramp time were both 100.045 ms. DIA windows were configured as 10 window groups split into two ion-mobility segments (20 windows total), with collision energies spanning approximately 27.17-43.93 eV.
+
+2.4 Sequence database construction
+The search database was constructed from predicted proteomes of the 11 consortium strains. For each strain, the reference proteome was obtained from the NCBI RefSeq Genome database [15] using the genome assembly accession (GCF): S01/B. safensis CEW-AP100 (GCF_030122965.1, 3,710 proteins), S02/B. paralicheniformis CEW1W (GCF_030123025.1, 4,264), S03/B. altitudinis G6S2 (GCF_030123125.1, 3,784), S04/B. subtilis KF24 (GCF_030123145.1, 4,262), S05/L. pakistanensis LY92 (GCF_030123265.1, 5,000), S06/B. velezensis MB7B11 (GCF_030123285.1, 3,761), S07/B. toyonensis PueblaS2 (GCF_030167055.1, 5,584), S08/B. velezensis MB7B13 (GCF_030348465.1, 3,998), S09/B. subtilis D9B56 (GCF_030348595.1, 4,310), S10/B. licheniformis D9B45 (GCF_030348625.1, 4,358), S11/Paenibacillus sp. 11B (GCF_030487755.1, 6,357).
+
+Protein sequences were downloaded as FASTA files from NCBI (NCBI Identical Protein Groups, WP_ accession format). To enable strain-level attribution, each protein header was prefixed with a strain identifier (S01–S11) in the format >Snn|WP_accession [description] [strain=...] [gcf=...]. The 11 individual FASTA files were concatenated into a single multi-strain database, and 175 common laboratory contaminant protein sequences (cRAP [16]) were appended with a CONT_ prefix, yielding a final database of 49,563 entries (combined_11strains.fasta). This strain-specific database construction approach follows established metaproteomics practice for defined consortia [14,17].
+
+2.5 DIA-NN processing
+Raw data were processed with DIA-NN v2.2.0 in library-free mode [4].
+
+Core DIA-NN parameters were: --qvalue 0.01, --fasta-search, --predictor, --gen-spec-lib, --matrices, --reanalyse, --missed-cleavages 1, peptide length 7-30 aa, precursor charge 2-4, precursor m/z 300-1800, and fragment m/z 200-1800. Cysteine carbamidomethylation (fixed) and N-terminal methionine excision were enabled.
+
+Enzyme specificity: Trypsin was used for digestion (Section 2.2). The DIA-NN in silico digest used --cut K*,R* without enforcing the proline rule, as trypsin cleavage N-terminal to proline is reduced but not abolished; omitting this restriction allows recovery of these low-frequency cleavage products.
+
+2.6 Quantitative filtering, normalization, and differential protein analysis
+Downstream processing was performed in Python (with R via rpy2 for normalization and DE testing). Contaminant protein groups (CONT_ prefix) were excluded prior to statistical analysis. The DIA-NN protein group matrix (report.pg_matrix.tsv) provided MaxLFQ-aggregated precursor intensities per protein group per sample [4] — these are continuous floating-point values (not integer counts), representing aggregated MS signal intensities.
+
+(a) VSN normalization: Raw protein intensities (zeros treated as NA) were normalized using Variance Stabilizing Normalization (justvsn function from the R vsn package) [27]. VSN applies an arcsinh-based transformation that simultaneously calibrates and variance-stabilizes the data, producing values approximately on a log2 scale with constant variance across the intensity range. This is the recommended normalization for label-free proteomics intensity data [27].
+
+(b) Missing value imputation: After VSN normalization, remaining missing values (assumed Missing Not At Random — below detection limit) were imputed using a Perseus-style downshifted normal distribution [9,10]: for each sample, imputed values were drawn from N(μ − 1.8σ, 0.3σ), where μ and σ are the mean and standard deviation of observed (non-missing) VSN-normalized values in that sample. Random seed was fixed at 42 for reproducibility.
+
+(c) Filtering and differential testing: Protein groups were required to pass a valid-value rule of >=3/4 observed (non-imputed) replicates within at least one condition. Proteins observed in only one condition were classified as condition-specific. Differential expression testing was performed using limma [5,29] on the imputed VSN-normalized matrix: a linear model was fitted (lmFit), the contrast M9_lignin − M9 was applied (contrasts.fit), and empirical Bayes moderation was computed using eBayes(trend=TRUE, robust=TRUE). The trend=TRUE option accounts for the intensity-dependent variance typical of proteomics data; robust=TRUE protects against outlier proteins [28]. Multiple-testing correction used Benjamini-Hochberg FDR [6]. Significance thresholds were adjusted p < 0.05 and |log2FC| > 1.
+
+2.7 Functional annotation and enrichment analysis
+Two complementary annotation strategies were employed:
+
+(a) Official database annotation: Protein sequences were annotated against UniProt [18] by querying the UniProt REST search API with RefSeq cross-reference fields (xref:refseq) for each WP_ accession. Annotations retrieved included Gene Ontology (GO) terms, Enzyme Commission (EC) numbers, Pfam domain identifiers, and KEGG cross-references. These provide standardized, database-sourced functional classifications.
+
+(b) Lignin-specific enzyme identification: Proteins were additionally classified into lignin degradation-related enzyme categories using curated keyword dictionaries matched against NCBI RefSeq protein descriptions. The 10 enzyme categories follow the established pathway framework for bacterial lignin catabolism:
+  - DyP-type peroxidases (extracellular lignin oxidation) [19,20,21]
+  - Laccases/multicopper oxidases (extracellular radical-mediated depolymerization) [19,21]
+  - Ring-cleavage dioxygenases: protocatechuate, catechol, gentisate, and homogentisate dioxygenases (aromatic ring fission) [22,23]
+  - Aromatic monooxygenases/cytochrome P450s (aromatic ring hydroxylation) [21]
+  - Vanillate O-demethylases (demethylation of guaiacyl units) [22,23]
+  - Aromatic aldehyde dehydrogenases, including vanillin dehydrogenase (side-chain oxidation) [22,23]
+  - CoA ligases/thioesterases: feruloyl-CoA, 4-coumarate-CoA ligase (lower catabolic pathway) [23]
+  - Feruloyl esterases (lignin-carbohydrate complex cleavage) [23]
+  - Glutathione S-transferase/beta-etherases (beta-aryl ether bond cleavage) [21,22]
+  - Aromatic compound transporters (uptake of lignin-derived aromatics) [23]
+To reduce false positives, exclusion patterns were explicitly applied for oxidative-stress peroxidases (thiol peroxidase, catalase-peroxidase, alkyl hydroperoxide reductase), non-aromatic aldehyde dehydrogenases (semialdehyde, formaldehyde), and non-lignin monooxygenases (LPMO, antibiotic biosynthesis monooxygenase). Additionally, UniProt-sourced EC numbers were used as a complementary identification layer: proteins matching known lignin-associated EC numbers (e.g., EC 1.11.1.19 for DyP, EC 1.13.11.3 for protocatechuate 3,4-dioxygenase, EC 1.10.3.2 for laccase) were classified independently of keyword matching. The annotation source (keyword, EC, or both) is recorded for each identified enzyme.
+
+(c) GO term enrichment analysis (primary functional enrichment): Over-representation of Gene Ontology terms among differentially expressed proteins was assessed using Fisher's exact test (one-sided, greater) [24,25]. For each GO term annotated to at least 3 proteins, enrichment was tested separately for up-regulated and down-regulated protein sets against the background of all quantified proteins with GO annotation. P-values were corrected for multiple testing using the Benjamini-Hochberg procedure [6]. GO term names and namespaces (Biological Process, Molecular Function, Cellular Component) were obtained from the Gene Ontology OBO file [24].
+
+(d) Supplementary keyword-based functional classification: As a complementary exploratory overview, proteins were additionally classified into 24 broad functional categories (e.g., "Ribosomal protein", "Central carbon metabolism", "Sporulation") by regex matching against NCBI RefSeq protein descriptions [15]. The category definitions were inspired by COG functional classes [26] but represent a custom grouping. This heuristic classification is provided as supplementary information; the primary enrichment analysis uses GO terms as described above.
+
+2.8 Pfam-domain validation of lignin-related candidates
+Candidate lignin-related proteins were validated by HMMER hmmscan against Pfam profiles [7,8]. Thresholds were sequence E-value <= 1e-5 and domain E-value <= 1e-3. Candidates were classified as High confidence (>=2 supported domains), Medium confidence (1 supported domain), or Low confidence (keyword-only support).
+
+2.9 EM-based strain deconvolution for shared peptides
+To complement unique-peptide summaries, shared-peptide intensities were redistributed to strain level with an expectation-maximization (EM) algorithm. The approach follows the protein inference framework of ProteinProphet [12], adapted for metaproteomics taxonomic deconvolution as described by Alves et al. [13]. Community composition (relative biomass contribution) was estimated by summing peptide intensities per strain, following the established approach of Kleiner et al. [14]. Initialization used unique-peptide-derived strain abundance plus pseudocount 1.0. EM parameters were max_iter = 100 and tol = 1e-6. The general EM algorithm follows the formulation of Dempster, Laird, and Rubin [11]. Strain-level differential testing used log2(abundance + 1), followed by Benjamini-Hochberg correction [6].
+
+2.10 Software and reproducibility
+Raw acquisition parameters were read from Bruker .d metadata (SampleInfo.xml and analysis.tdf). DIA processing settings were taken from DIA-NN runtime logs. Downstream analyses were implemented in Python 3 with the following key dependencies: numpy, pandas, scipy, matplotlib, seaborn for data processing and visualization; rpy2 for R integration; R packages vsn (normalization) and limma (differential expression); HMMER 3 for Pfam domain searches. All analysis scripts and parameters are archived in the project repository for reproducibility.
+
+Version B. Concise Methods for Journal Manuscript
+
+An 11-strain synthetic consortium was profiled under M9 and M9+lignin conditions (4 biological replicates per condition; n = 8) using diaPASEF on a Bruker timsTOF HT [2,3]. Proteins were prepared using the laboratory in-solution workflow (including chloroform-methanol precipitation [1]), followed by trypsin-only digestion and C18 peptide cleanup before LC-MS/MS. LC conditions were a 55-min gradient at 0.3 uL/min (0 s, 3% B; 2100 s, 25% B; 2400 s, 32% B; 2700 s, 95% B; 3300 s, 95% B), with 50 C column temperature. Acquisition ranges were m/z 100-1700 and 1/K0 0.70-1.35, with one MS1 plus ten DIA frames per cycle (accumulation/ramp time 100.045 ms), and DIA configured as 10 window groups across two ion-mobility segments (20 windows total; collision energy ~27.17-43.93 eV).
+
+Raw data were processed in DIA-NN v2.2.0 (library-free) [4] against combined_11strains.fasta (49,563 entries), using --qvalue 0.01, --fasta-search, --predictor, --gen-spec-lib, --matrices, --reanalyse, one missed cleavage, peptide length 7-30 aa, precursor charge 2-4, precursor m/z 300-1800, and fragment m/z 200-1800. The in silico digest used --cut K*,R* (trypsin without enforcing the proline rule). MaxLFQ-aggregated protein intensities were normalized using Variance Stabilizing Normalization (vsn) [27], followed by Perseus-style imputation of missing values (N(μ − 1.8σ, 0.3σ) per sample) [9,10]. Differential expression analysis used limma with eBayes(trend=TRUE, robust=TRUE) [5,28,29] and Benjamini-Hochberg correction [6], with significance thresholds of adjusted p < 0.05 and |log2FC| > 1. Protein functional annotation was obtained programmatically from UniProt [18] (GO, EC, Pfam, KEGG). GO term enrichment analysis was performed using Fisher's exact test with Benjamini-Hochberg correction [6,24,25]. Lignin-related enzymes were identified using curated keyword matching against RefSeq descriptions plus EC number matching, following the pathway framework of Bugg et al. [19,21], Masai et al. [22], and Kamimura et al. [23]. Candidates were further evaluated by hmmscan/Pfam domain evidence [7,8]. Shared peptides were additionally resolved by an EM-based strain deconvolution framework adapting the ProteinProphet protein inference approach [12] for metaproteomics [13], with community biomass estimation following Kleiner et al. [14].
+
+References
+
+[1] Wessel D, Flugge UI. A method for the quantitative recovery of protein in dilute solution in the presence of detergents and lipids. Anal Biochem. 1984;138(1):141-143. doi:10.1016/0003-2697(84)90782-6.
+
+[2] Meier F, Brunner AD, Koch S, Koch H, Lubeck M, Krause M, et al. Online parallel accumulation-serial fragmentation (PASEF) with a novel trapped ion mobility mass spectrometer. Mol Cell Proteomics. 2018;17(12):2534-2545. doi:10.1074/mcp.TIR118.000900.
+
+[3] Meier F, Brunner AD, Frank M, Ha A, Bludau I, Voytik E, et al. diaPASEF: parallel accumulation-serial fragmentation combined with data-independent acquisition. Nat Methods. 2020;17(12):1229-1236. doi:10.1038/s41592-020-00998-0.
+
+[4] Demichev V, Messner CB, Vernardis SI, Lilley KS, Ralser M. DIA-NN: neural networks and interference correction enable deep proteome coverage in high throughput. Nat Methods. 2020;17(1):41-44. doi:10.1038/s41592-019-0638-x.
+
+[5] Smyth GK. Linear models and empirical Bayes methods for assessing differential expression in microarray experiments. Stat Appl Genet Mol Biol. 2004;3:Article3. doi:10.2202/1544-6115.1027.
+
+[6] Benjamini Y, Hochberg Y. Controlling the false discovery rate: a practical and powerful approach to multiple testing. J R Stat Soc Series B. 1995;57(1):289-300. doi:10.1111/j.2517-6161.1995.tb02031.x.
+
+[7] Eddy SR. Accelerated Profile HMM Searches. PLoS Comput Biol. 2011;7(10):e1002195. doi:10.1371/journal.pcbi.1002195.
+
+[8] Mistry J, Chuguransky S, Williams L, Qureshi M, Salazar GA, Sonnhammer ELL, et al. Pfam: The protein families database in 2021. Nucleic Acids Res. 2021;49(D1):D412-D419. doi:10.1093/nar/gkaa913.
+
+[9] Tyanova S, Temu T, Sinitcyn P, Carlson A, Hein MY, Geiger T, et al. The Perseus computational platform for comprehensive analysis of (prote)omics data. Nat Methods. 2016;13(9):731-740. doi:10.1038/nmeth.3901.
+
+[10] Lazar C, Gatto L, Ferro M, Bruley C, Burger T. Accounting for the multiple natures of missing values in label-free quantitative proteomics data sets to compare imputation strategies. J Proteome Res. 2016;15(4):1116-1125. doi:10.1021/acs.jproteome.5b00981.
+
+[11] Dempster AP, Laird NM, Rubin DB. Maximum likelihood from incomplete data via the EM algorithm. J R Stat Soc Series B. 1977;39(1):1-38. doi:10.1111/j.2517-6161.1977.tb01600.x.
+
+[12] Nesvizhskii AI, Keller A, Kolker E, Aebersold R. A statistical model for identifying proteins by tandem mass spectrometry. Anal Chem. 2003;75(17):4646-4658. doi:10.1021/ac0341261.
+
+[13] Alves G, Wang G, Ogurtsov AY, Drake SK, Gucek M, Sacks DB, Yu YK. Rapid Classification and Identification of Multiple Microorganisms with Accurate Statistical Significance via High-Resolution Tandem Mass Spectrometry. J Am Soc Mass Spectrom. 2018;29(8):1721-1737. doi:10.1007/s13361-018-1986-y.
+
+[14] Kleiner M, Thorson E, Sharp CE, Dong X, Liu D, Li C, et al. Assessing species biomass contributions in microbial communities via metaproteomics. Nat Commun. 2017;8:1558. doi:10.1038/s41467-017-01544-x.
+
+[15] O'Leary NA, Wright MW, Brister JR, Ciufo S, Haddad D, McVeigh R, et al. Reference sequence (RefSeq) database at NCBI: current status, taxonomic expansion, and functional annotation. Nucleic Acids Res. 2016;44(D1):D733-D745. doi:10.1093/nar/gkv1189.
+
+[16] The Global Proteome Machine. Common Repository of Adventitious Proteins (cRAP). https://www.thegpm.org/crap/.
+
+[17] Tanca A, Palomba A, Fraumene C, Pagnozzi D, Manghina V, Deligios M, et al. The impact of sequence database choice on metaproteomic results in gut microbiota studies. Microbiome. 2016;4(1):51. doi:10.1186/s40168-016-0196-8.
+
+[18] The UniProt Consortium. UniProt: the Universal Protein Knowledgebase in 2023. Nucleic Acids Res. 2023;51(D1):D523-D531. doi:10.1093/nar/gkac1052.
+
+[19] Bugg TDH, Ahmad M, Hardiman EM, Rahmanpour R. Pathways for degradation of lignin in bacteria and fungi. Nat Prod Rep. 2011;28(12):1883-1896. doi:10.1039/c1np00042j.
+
+[20] de Gonzalo G, Colpa DI, Habib MHM, Fraaije MW. Bacterial enzymes involved in lignin degradation. J Biotechnol. 2016;236:110-119. doi:10.1016/j.jbiotec.2016.08.011.
+
+[21] Bugg TDH, Ahmad M, Hardiman EM, Singh R. The emerging role for bacteria in lignin degradation and bio-product formation. Curr Opin Biotechnol. 2011;22(3):394-400. doi:10.1016/j.copbio.2010.10.009.
+
+[22] Masai E, Katayama Y, Fukuda M. Genetic and biochemical investigations on bacterial catabolic pathways for lignin-derived aromatic compounds. Biosci Biotechnol Biochem. 2007;71(1):1-15. doi:10.1271/bbb.60437.
+
+[23] Kamimura N, Takahashi K, Mori K, Araki T, Fujita M, Higuchi Y, Masai E. Bacterial catabolism of lignin-derived aromatics: New findings in a recent decade. Environ Microbiol Rep. 2017;9(6):679-705. doi:10.1111/1758-2229.12597.
+
+[24] Ashburner M, Ball CA, Blake JA, Botstein D, Butler H, Cherry JM, et al. Gene ontology: tool for the unification of biology. Nat Genet. 2000;25(1):25-29. doi:10.1038/75556.
+
+[25] Rivals I, Personnaz L, Taing L, Potier MC. Enrichment or depletion of a GO category within a class of genes: which test? Bioinformatics. 2007;23(4):401-407. doi:10.1093/bioinformatics/btl633.
+
+[26] Galperin MY, Wolf YI, Makarova KS, Vera Alvarez R, Landsman D, Koonin EV. COG database update: focus on microbial diversity, model organisms, and widespread pathogens. Nucleic Acids Res. 2021;49(D1):D274-D281. doi:10.1093/nar/gkaa1018.
+
+[27] Huber W, von Heydebreck A, Sultmann H, Poustka A, Vingron M. Variance stabilization applied to microarray data calibration and to the quantification of differential expression. Bioinformatics. 2002;18(suppl_1):S96-S104. doi:10.1093/bioinformatics/18.suppl_1.S96.
+
+[28] Phipson B, Lee S, Majewski IJ, Alexander WS, Smyth GK. Robust hyperparameter estimation protects against hypervariable genes and improves power to detect differential expression. Ann Appl Stat. 2016;10(2):946-963. doi:10.1214/16-AOAS920.
+
+[29] Ritchie ME, Phipson B, Wu D, Hu Y, Law CW, Shi W, Smyth GK. limma powers differential expression analyses for RNA-sequencing and microarray studies. Nucleic Acids Res. 2015;43(7):e47. doi:10.1093/nar/gkv007.

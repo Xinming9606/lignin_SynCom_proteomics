@@ -1,0 +1,24 @@
+# Core data processing
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+
+# Visualization
+matplotlib>=3.7
+seaborn>=0.12
+
+# Machine learning (PCA)
+scikit-learn>=1.2
+
+# Excel output
+openpyxl>=3.1
+
+# UniProt API
+requests>=2.28
+
+# Sequence analysis (optional, for MhqPOD verification)
+biopython>=1.81
+
+# R interface (requires R with limma + vsn installed)
+# Install R packages: Rscript -e 'BiocManager::install(c("limma", "vsn"))'
+# rpy2 is used internally via subprocess, not imported directly

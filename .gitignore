@@ -1,0 +1,35 @@
+# Raw mass spectrometry data (~3.9GB)
+20260130_MOL0308_DUXX_IBL_lingin_degreadation-Qing/
+
+# DIA-NN binary & output (~600MB)
+diann-linux
+diann_output/
+
+# FASTA databases (downloadable from NCBI)
+*.fasta
+fasta_file_og/
+protein_fasta/
+
+# Virtual environments
+.venv*/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+
+# Tool caches
+.mplcache/
+.claude/
+
+# HMMER temp files
+hmmscan_lignin_*.txt
+
+# Office documents
+*.docx
+
+# OS files
+.DS_Store
+Thumbs.db
